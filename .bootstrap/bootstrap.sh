@@ -274,6 +274,9 @@ main() {
   scaffold_home
   run_stages "$@"
   log "done. start a new shell: exec zsh"
+  if [ "$BOOTSTRAP_OS" = darwin ]; then
+    printf '%s\n' 'REMINDER: Change Spotlight Search to option+Space'
+  fi
 }
 
 main "$@"
