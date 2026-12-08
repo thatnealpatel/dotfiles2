@@ -33,6 +33,8 @@ shell-integration-features = no-cursor
 key-remap = super=ctrl
 # Edit > Select All gets it first
 keybind = super+a=unbind
+# Leave Ctrl+D for Vim instead of splitting right from the macOS menu.
+keybind = super+d=unbind
 # Leave Ctrl+V for the shell, and use Command+Shift+V for paste.
 keybind = super+v=unbind
 keybind = ctrl+shift+v=paste_from_clipboard
