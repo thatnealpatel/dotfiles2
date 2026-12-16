@@ -100,7 +100,8 @@ check "go bootstrap present"   test -x "$HOME/d/go/bin/go"
 check "go bootstrap version"   test "$(head -1 "$HOME/d/go/VERSION")" = "$GO_BOOTSTRAP_VERSION"
 check "no ~/sdk"               test ! -e "$HOME/sdk"
 check "go is tip"              sh -c 'go version | grep -q devel'
-check "go fork remote"         sh -c 'git -C ~/w/go remote get-url fork | grep -q thatnealpatel'
+check "go tip GOROOT"         test "$(go env GOROOT)" = "$HOME/s/go-devel"
+check "go fork remote"         sh -c 'git -C ~/s/go-devel remote get-url fork | grep -q thatnealpatel'
 check "deadcode installed"     test -x "$HOME/go/bin/deadcode"
 check "gopls installed"        test -x "$HOME/go/bin/gopls"
 check "diffcov installed"      test -x "$HOME/go/bin/diffcov"

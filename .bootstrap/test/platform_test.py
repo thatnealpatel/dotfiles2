@@ -101,8 +101,8 @@ elif cmd == 'tar':
     else: raise AssertionError(url)
 elif cmd == 'build-go':
     assert os.environ['GOROOT_BOOTSTRAP'] == str(home / 'd/go')
-    binary(home / 'w/go/bin/go', 'go version devel test')
-    binary(home / 'w/go/bin/gofmt', 'gofmt')
+    binary(home / 's/go-devel/bin/go', 'go version devel test')
+    binary(home / 's/go-devel/bin/gofmt', 'gofmt')
 elif cmd == 'make':
     if args == ['install']:
         binary(home / '.local/nvim/v0.12.5/bin/nvim', 'NVIM v0.12.5')

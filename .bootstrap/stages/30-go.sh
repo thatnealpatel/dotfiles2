@@ -2,10 +2,10 @@
 # 30-go: Go from tip.
 #
 #   ~/d/go                 pinned release, only used to build tip; $GOROOT_BOOTSTRAP
-#   ~/w/go                 clone of go.googlesource.com/go, built in place
-#   ~/bin/go, ~/bin/gofmt  symlinks into ~/w/go/bin
+#   ~/s/go-devel                 clone of go.googlesource.com/go, built in place
+#   ~/bin/go, ~/bin/gofmt  symlinks into ~/s/go-devel/bin
 #
-# ~/w/go is never pulled by this script: it is a working tree. Re-run after
+# ~/s/go-devel is never pulled by this script: it is a working tree. Re-run after
 # pulling to rebuild. The build is skipped when HEAD matches the last build.
 set -euo pipefail
 . "$(dirname "$0")/../lib.sh"
@@ -13,7 +13,7 @@ set -euo pipefail
 log "stage 30-go"
 
 boot="$HOME/d/go"
-tip="$HOME/w/go"
+tip="$HOME/s/go-devel"
 built="$HOME/.cache/go-tip-built-rev"
 logfile="$HOME/.cache/go-tip-build.log"
 

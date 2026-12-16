@@ -14,10 +14,10 @@
 # is snapshotted into a throwaway repo inside the container and bootstrap
 # clones from that. Nothing in this clone is committed, pushed, or modified.
 #
-# ~/.cache, ~/w and ~/go in the container are named docker volumes, one set
+# ~/.cache, ~/s and ~/go in the container are named docker volumes, one set
 # per distro, so the neovim build, the Go tip clone and build, and the module
 # cache carry over between runs. Everything else is fresh each run. Reset with:
-#   docker volume rm dotfiles2-test-{cache,w,go}-debian   (or -ubuntu)
+#   docker volume rm dotfiles2-test-{cache,s,go}-debian   (or -ubuntu)
 set -euo pipefail
 
 interactive=0
@@ -59,7 +59,7 @@ fi
 docker run --rm "${tty[@]}" \
   -v "$root:/src:ro" \
   -v "dotfiles2-test-cache-$os:/home/neal/.cache" \
-  -v "dotfiles2-test-w-$os:/home/neal/w" \
+  -v "dotfiles2-test-s-$os:/home/neal/s" \
   -v "dotfiles2-test-go-$os:/home/neal/go" \
   -e STAGES="${stages[*]:-}" \
   -e BOOTSTRAP_NO_TAILSCALE="$no_tailscale" \

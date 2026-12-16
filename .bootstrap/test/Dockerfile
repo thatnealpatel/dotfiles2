@@ -10,7 +10,7 @@ RUN apt-get update \
  && (userdel -r ubuntu 2>/dev/null || true) \
  && useradd -m -s /bin/bash neal \
  && echo 'neal ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/neal \
- && mkdir -p /home/neal/.cache /home/neal/w /home/neal/go \
- && chown neal:neal /home/neal/.cache /home/neal/w /home/neal/go
+ && mkdir -p /home/neal/.cache /home/neal/s /home/neal/go \
+ && chown neal:neal /home/neal/.cache /home/neal/s /home/neal/go
 USER neal
 WORKDIR /home/neal
