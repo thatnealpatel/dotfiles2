@@ -100,7 +100,7 @@ elif cmd == 'tar':
         (src / 'CMakeLists.txt').touch()
     else: raise AssertionError(url)
 elif cmd == 'build-go':
-    assert os.environ['GOROOT_BOOTSTRAP'] == str(home / 'd/go')
+    assert os.environ['GOROOT_BOOTSTRAP'] == str(home / 's/go-bootstrap')
     binary(home / 's/go-devel/bin/go', 'go version devel test')
     binary(home / 's/go-devel/bin/gofmt', 'gofmt')
 elif cmd == 'make':
@@ -253,6 +253,7 @@ class PlatformTests(unittest.TestCase):
         self.assertFalse(self.calls('tailscale'))
         self.assertFalse(any('tailscale' in str(r) for r in self.calls('apt-get')))
         self.assertTrue((self.home / '.bootstrap/lib.sh').exists())
+        self.assertEqual([d.name for d in self.home.glob('[a-z]') if d.is_dir()], ['s'])
 
     def test_streamed_mac_composition_no_tailscale_or_watchman(self):
         self.mac()
@@ -292,6 +293,13 @@ class PlatformTests(unittest.TestCase):
         self.assertFalse(self.calls('brew'))
         self.assertFalse(self.calls('sysctl'))
         self.assertFalse(self.calls('watchman'))
+
+    def test_go_rebuild_reuses_pinned_toolchain(self):
+        self.run_script(stage='30-go.sh')
+        (self.home / 's/go-devel/bin/go').unlink()
+        self.run_script(stage='30-go.sh')
+        self.assertEqual(len(self.calls('build-go')), 2)
+        self.assertEqual(len(self.calls('curl')), 1)
 
     def test_standalone_skip_has_no_dependency_or_status_work(self):
         for os_name, arch in [('Linux', 'x86_64'), ('Darwin', 'arm64')]:

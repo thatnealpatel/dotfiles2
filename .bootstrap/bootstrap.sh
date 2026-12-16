@@ -185,16 +185,6 @@ checkout() {
   dg checkout --quiet
 }
 
-# Home layout, always present:
-#   ~/d  downloads and other large things that should persist
-#   ~/p  personal; all code lives here
-#   ~/w  work
-#   ~/t  temporary, but survives reboots
-#   ~/s  security
-scaffold_home() {
-  mkdir -p "$HOME/d" "$HOME/p" "$HOME/w" "$HOME/t" "$HOME/s"
-}
-
 run_stages() {
   . "$BOOTSTRAP_DIR/lib.sh"
   . "$BOOTSTRAP_DIR/versions.sh"
@@ -271,7 +261,7 @@ main() {
     log "repo present at $DOTFILES_DIR; skipping clone and checkout"
   fi
   configure_identity
-  scaffold_home
+  mkdir -p "$HOME/s"
   run_stages "$@"
   log "done. start a new shell: exec zsh"
   if [ "$BOOTSTRAP_OS" = darwin ]; then

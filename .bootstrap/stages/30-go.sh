@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 30-go: Go from tip.
 #
-#   ~/d/go                 pinned release, only used to build tip; $GOROOT_BOOTSTRAP
-#   ~/s/go-devel                 clone of go.googlesource.com/go, built in place
+#   ~/s/go-bootstrap       pinned release, only used to build tip; $GOROOT_BOOTSTRAP
+#   ~/s/go-devel           clone of go.googlesource.com/go, built in place
 #   ~/bin/go, ~/bin/gofmt  symlinks into ~/s/go-devel/bin
 #
 # ~/s/go-devel is never pulled by this script: it is a working tree. Re-run after
@@ -12,12 +12,12 @@ set -euo pipefail
 . "$(dirname "$0")/../versions.sh"
 log "stage 30-go"
 
-boot="$HOME/d/go"
+boot="$HOME/s/go-bootstrap"
 tip="$HOME/s/go-devel"
 built="$HOME/.cache/go-tip-built-rev"
 logfile="$HOME/.cache/go-tip-build.log"
 
-# bootstrap toolchain. Whatever is at ~/d/go that is not exactly the pinned
+# bootstrap toolchain. Whatever is at ~/s/go-bootstrap that is not exactly the pinned
 # version is replaced.
 if [ ! -x "$boot/bin/go" ] || [ "$(head -1 "$boot/VERSION" 2>/dev/null)" != "$GO_BOOTSTRAP_VERSION" ]; then
   log "go $GO_BOOTSTRAP_VERSION -> $boot"

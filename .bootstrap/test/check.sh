@@ -31,7 +31,7 @@ check "old ~/.oh-my-zsh moved"     test ! -e "$HOME/.oh-my-zsh"
 check "backup holds them"          sh -c 'ls -d ~/.dotfiles-backup/*/.zshrc ~/.dotfiles-backup/*/.oh-my-zsh'
 
 # --- home layout
-check "~/d ~/p ~/w ~/t ~/s exist" test -d ~/d -a -d ~/p -a -d ~/w -a -d ~/t -a -d ~/s
+check "~/s exists" test -d "$HOME/s"
 
 # --- 05-tailscale
 if [ "${BOOTSTRAP_NO_TAILSCALE:-0}" = 1 ]; then
@@ -96,8 +96,8 @@ check "pick-window parses"    sh -n "$HOME/.config/tmux/pick-window"
 tmux -L check kill-server 2>/dev/null
 
 # --- 30-go, 40-go-tools
-check "go bootstrap present"   test -x "$HOME/d/go/bin/go"
-check "go bootstrap version"   test "$(head -1 "$HOME/d/go/VERSION")" = "$GO_BOOTSTRAP_VERSION"
+check "go bootstrap present"   test -x "$HOME/s/go-bootstrap/bin/go"
+check "go bootstrap version"   test "$(head -1 "$HOME/s/go-bootstrap/VERSION")" = "$GO_BOOTSTRAP_VERSION"
 check "no ~/sdk"               test ! -e "$HOME/sdk"
 check "go is tip"              sh -c 'go version | grep -q devel'
 check "go tip GOROOT"         test "$(go env GOROOT)" = "$HOME/s/go-devel"
