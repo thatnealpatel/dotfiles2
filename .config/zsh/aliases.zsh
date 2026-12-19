@@ -4,6 +4,8 @@
 # the named bootstrap stages, if any. Edits happen in a normal clone, never
 # here; a tracked file changed in $HOME makes the pull refuse, on purpose.
 d2sync() {
+  # Upgrade full home checkouts even when no stages were requested.
+  bash "$HOME/.bootstrap/checkout.sh" || return
   git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" pull --ff-only || return
   if (( $# )); then
     local name email

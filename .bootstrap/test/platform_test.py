@@ -22,7 +22,7 @@ JJ = shutil.which("jj")
 ZSH = shutil.which("zsh")
 
 # One dispatcher keeps mocks strict: an unexpected invocation fails the test.
-MOCK = r'''import json, os, pathlib, shutil, subprocess, sys
+MOCK = r'''import json, os, pathlib, subprocess, sys
 p = pathlib.Path
 cmd, args = p(sys.argv[0]).name, sys.argv[1:]
 home = p(os.environ['HOME'])
@@ -54,18 +54,12 @@ elif cmd == 'sudo':
     assert args[0] in ('-v', '-n') or p(args[0]).name in ('brew', 'tailscale', 'tee', 'chsh'), args
     if args[0] not in ('-v', '-n'): sys.exit(subprocess.call(args))
 elif cmd == 'git':
-    if args[:1] == ['config']:
+    if (args[0] == 'config' or args[0].startswith('--git-dir=') or
+            (args[0] == 'clone' and '--bare' in args)):
         sys.exit(subprocess.call([os.environ['REAL_GIT'], *args]))
-    if args[0].startswith('--git-dir='):
-        a = args[2:]
-        if a[0] == 'checkout':
-            shutil.copytree(p(os.environ['SOURCE']) / '.bootstrap', home / '.bootstrap', dirs_exist_ok=True)
-            shutil.copytree(p(os.environ['SOURCE']) / '.config', home / '.config', dirs_exist_ok=True)
-        elif a[0] == 'ls-tree' and 'HEAD' in a: print('.bootstrap')
-        else: assert a[0] in ('config', 'fetch', 'branch', 'ls-tree'), a
     elif args[0] == 'clone':
         dest = p(args[-1]); dest.mkdir(parents=True, exist_ok=True)
-        if '--bare' not in args: (dest / '.git').mkdir(exist_ok=True)
+        (dest / '.git').mkdir(exist_ok=True)
         if 'https://go.googlesource.com/go' in args:
             executable(dest / 'src/make.bash', 'exec "$MOCK_BIN/build-go"')
     elif args[:1] == ['-C']:
@@ -147,6 +141,21 @@ else:
 
 
 class PlatformTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Exercise real bare clones, sparse checkout, and pulls against a local snapshot.
+        tmp = tempfile.TemporaryDirectory(prefix='dotfiles-source-')
+        cls.addClassCleanup(tmp.cleanup)
+        cls.repo = Path(tmp.name)
+        for name in ['.bootstrap', '.config']:
+            shutil.copytree(ROOT / name, cls.repo / name)
+        for name in ['.zshenv', 'LICENSE', 'README']:
+            shutil.copy(ROOT / name, cls.repo / name)
+        subprocess.check_call([GIT, 'init', '-qb', 'main'], cwd=cls.repo)
+        subprocess.check_call([GIT, 'add', '.bootstrap', '.config', '.zshenv', 'LICENSE', 'README'], cwd=cls.repo)
+        subprocess.check_call([GIT, '-c', 'user.name=Test', '-c', 'user.email=a@b',
+                               'commit', '-qm', 'snapshot'], cwd=cls.repo)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="bootstrap-test-")
         self.addCleanup(self.tmp.cleanup)
@@ -170,7 +179,8 @@ class PlatformTests(unittest.TestCase):
             (self.bin / tool).symlink_to(dispatcher)
         self.env = dict(HOME=str(self.home), PATH=str(self.bin), MOCK_BIN=str(self.bin),
                         MOCK_LOG=str(self.log), MOCK_OS='Linux', MOCK_ARCH='x86_64',
-                        SOURCE=str(ROOT), REAL_GIT=GIT, GIT_CONFIG_NOSYSTEM='1', LC_ALL='C')
+                        SOURCE=str(ROOT), DOTFILES_REPO=str(self.repo), REAL_GIT=GIT,
+                        GIT_CONFIG_NOSYSTEM='1', LC_ALL='C')
 
     def mac(self):
         self.env.update(MOCK_OS='Darwin', MOCK_ARCH='arm64')
@@ -253,13 +263,69 @@ class PlatformTests(unittest.TestCase):
         self.assertFalse(self.calls('tailscale'))
         self.assertFalse(any('tailscale' in str(r) for r in self.calls('apt-get')))
         self.assertTrue((self.home / '.bootstrap/lib.sh').exists())
+        self.assertTrue((self.home / '.zshenv').is_file())
+        for path in ['README', 'LICENSE', 'Library', '.config/ghostty', '.config/papercolor.itermcolors']:
+            self.assertFalse((self.home / path).exists(), path)
         self.assertEqual([d.name for d in self.home.glob('[a-z]') if d.is_dir()], ['s'])
+
+    def test_backup_only_home_paths(self):
+        personal = ['README', 'LICENSE', '.config/ghostty/config.ghostty']
+        for path in [*personal, '.zshenv']:
+            f = self.home / path
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text('personal')
+        self.run_script(['--git-user=Test <a@b>', '--no-tailscale', '05-tailscale'])
+        backup, = (self.home / '.dotfiles-backup').iterdir()
+        self.assertEqual((backup / '.zshenv').read_text(), 'personal')
+        self.assertEqual((self.home / '.zshenv').read_bytes(), (ROOT / '.zshenv').read_bytes())
+        for path in personal:
+            self.assertEqual((self.home / path).read_text(), 'personal')
+            self.assertFalse((backup / path).exists(), path)
+
+    def upgrade_full_checkout(self):
+        if not ZSH:
+            self.skipTest('zsh not installed')
+        self.run_script(['--git-user=Test <a@b>', '--no-tailscale', '05-tailscale'])
+        # Simulate the first pull of the new scripts by an old d2sync.
+        subprocess.check_call([GIT, f'--git-dir={self.home}/.dotfiles', f'--work-tree={self.home}',
+                               'sparse-checkout', 'disable'], env=self.env)
+        self.assertTrue((self.home / '.config/ghostty/config.ghostty').exists())
+        (self.home / 'README').write_text('edited')
+        cmd = [ZSH, '-fc', 'source ~/.config/zsh/aliases.zsh; d2sync']
+        def sync():
+            return subprocess.run(cmd, env=self.env, cwd=self.home, text=True,
+                                  capture_output=True, check=True).stdout
+        out = sync()
+        self.assertIn('removed ~/LICENSE', out)
+        self.assertFalse((self.home / 'LICENSE').exists())
+        self.assertIn('kept ~/README', out)
+        self.assertEqual((self.home / 'README').read_text(), 'edited')
+        self.assertNotIn('dotfiles:', sync())
+        return out
+
+    def test_linux_sync_cleans_up_mac_files(self):
+        out = self.upgrade_full_checkout()
+        self.assertIn('removed ~/.config/ghostty/config.ghostty', out)
+        self.assertIn('removed ~/.config/papercolor.itermcolors', out)
+        self.assertFalse((self.home / '.config/ghostty').exists())
+        self.assertFalse((self.home / '.config/papercolor.itermcolors').exists())
+
+    def test_mac_sync_keeps_mac_files(self):
+        self.mac()
+        out = self.upgrade_full_checkout()
+        for path in ['.config/ghostty/config.ghostty', '.config/papercolor.itermcolors']:
+            self.assertNotIn(path, out)
+            self.assertTrue((self.home / path).is_file())
 
     def test_streamed_mac_composition_no_tailscale_or_watchman(self):
         self.mac()
         name = 'A "Quoted" \\ Person'
         self.run_script(['--git-user=' + name + ' <person@example.com>', '--no-tailscale'])
         self.identity(name, 'person@example.com')
+        for path in ['README', 'LICENSE', 'Library']:
+            self.assertFalse((self.home / path).exists(), path)
+        for path in ['.config/ghostty/config.ghostty', '.config/papercolor.itermcolors']:
+            self.assertEqual((self.home / path).read_bytes(), (ROOT / path).read_bytes())
         urls = '\n'.join(' '.join(r) for r in self.calls('curl'))
         self.assertIn('go1.27.1.darwin-arm64.tar.gz', urls)
         self.assertIn('jj-v0.45.1-aarch64-apple-darwin.tar.gz', urls)

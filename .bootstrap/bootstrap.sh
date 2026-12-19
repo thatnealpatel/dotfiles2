@@ -171,18 +171,9 @@ clone() {
 }
 
 checkout() {
+  # Streamed bootstrap has no local scripts until the first checkout.
   log "checkout $DOTFILES_REF into $HOME"
-  # Move aside anything the checkout would overwrite.
-  local f moved=0
-  while IFS= read -r f; do
-    if [ -e "$HOME/$f" ] || [ -L "$HOME/$f" ]; then
-      mkdir -p "$BACKUP_DIR/$(dirname "$f")"
-      mv "$HOME/$f" "$BACKUP_DIR/$f"
-      moved=1
-    fi
-  done < <(dg ls-tree -r --full-tree --name-only "$DOTFILES_REF")
-  [ "$moved" -eq 1 ] && log "existing files moved to $BACKUP_DIR"
-  dg checkout --quiet
+  dg show HEAD:.bootstrap/checkout.sh | bash -s -- "$BACKUP_DIR"
 }
 
 run_stages() {
@@ -255,10 +246,9 @@ main() {
     clone
     checkout
   elif [ ! -d "$BOOTSTRAP_DIR" ]; then
-    log "repo present but never checked out; checking out"
     checkout
-  else
-    log "repo present at $DOTFILES_DIR; skipping clone and checkout"
+  elif [ -f "$BOOTSTRAP_DIR/checkout.sh" ]; then
+    bash "$BOOTSTRAP_DIR/checkout.sh"
   fi
   configure_identity
   mkdir -p "$HOME/s"
