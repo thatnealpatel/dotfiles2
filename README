@@ -1,7 +1,9 @@
 ```
-curl -fsSL https://patel.codes/mk.sh | bash -s -- --git-user="Not Neal Patel <bots@patel.codes>" [--no-tailscale]
+curl -fsSL https://patel.codes/mk.sh | bash -s -- --git-user="Not Neal Patel <bots@patel.codes>" --no-tailscale
 exec zsh
 ```
+
+To join the tailnet, replace `--no-tailscale` with `--auth-key KEY`.
 
 See https://patel.codes/words/what_painting_and_dotfiles_have_in_common.html.
 

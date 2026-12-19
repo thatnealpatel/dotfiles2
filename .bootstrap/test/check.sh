@@ -25,10 +25,7 @@ export PATH="$HOME/bin:$HOME/.local/bin:$HOME/go/bin:$PATH"
 check "dg status is clean" \
   test -z "$(git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" status --short)"
 
-# --- migration of the planted previous setup
-check "old ~/.zshrc moved aside"   test ! -e "$HOME/.zshrc"
-check "old ~/.oh-my-zsh moved"     test ! -e "$HOME/.oh-my-zsh"
-check "backup holds them"          sh -c 'ls -d ~/.dotfiles-backup/*/.zshrc ~/.dotfiles-backup/*/.oh-my-zsh'
+check "previous ~/.zshenv backed up" grep -qx '# previous zshenv' "$HOME"/.dotfiles-backup/*/.zshenv
 
 # --- home layout
 check "~/s exists" test -d "$HOME/s"
@@ -38,8 +35,6 @@ if [ "${BOOTSTRAP_NO_TAILSCALE:-0}" = 1 ]; then
   check "tailscale skipped" sh -c '! command -v tailscale'
 else
   check "tailscale installed" command -v tailscale
-fi
-if [ "${BOOTSTRAP_NO_TAILSCALE:-0}" != 1 ] && [ -n "${TS_AUTHKEY:-}" ]; then
   ts="tailscale --socket=$HOME/.local/state/tailscale/tailscaled.sock"
   check "tailscale has an ip"     sh -c "$ts ip -4 | grep -q '^100\.'"
   check "tailscale is running"    sh -c "$ts status --json | grep -q '\"BackendState\": *\"Running\"'"

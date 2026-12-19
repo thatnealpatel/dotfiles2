@@ -15,14 +15,10 @@ git -C /tmp/src -c user.name=test -c user.email=test@localhost commit -q -m snap
 
 export DOTFILES_REPO=/tmp/src DOTFILES_REF=main
 
-# plant a previous setup so the migration path is exercised on every run
-echo 'export ZSH=$HOME/.oh-my-zsh' >"$HOME/.zshrc"
-mkdir -p "$HOME/.oh-my-zsh/custom"
+# Exercise the automatic backup of a checkout collision without a tty.
+echo '# previous zshenv' >"$HOME/.zshenv"
 
-args=(--git-user="Bootstrap Test <test@localhost>" -migrate)
-if [ "${BOOTSTRAP_NO_TAILSCALE:-0}" = 1 ]; then args+=(--no-tailscale); fi
-# shellcheck disable=SC2086
-bash /tmp/src/.bootstrap/bootstrap.sh "${args[@]}" ${STAGES:-}
+bash /tmp/src/.bootstrap/bootstrap.sh --git-user="Bootstrap Test <test@localhost>" "$@"
 
 echo
 echo "--- tracked files in \$HOME:"

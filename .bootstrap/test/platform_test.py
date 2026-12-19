@@ -224,16 +224,42 @@ class PlatformTests(unittest.TestCase):
                      ['--git-user= <a@b>'], ['--git-user=Name <>'],
                      ['--git-user=Name <a@b>\n'], ['--git-user=Name <a@b> extra']]:
             with self.subTest(args=args):
-                self.run_script(args, ok=False)
+                self.run_script(['--no-tailscale', *args], ok=False)
                 self.assertEqual(list(self.home.iterdir()), [])
                 self.assertFalse(self.calls('git'))
                 self.assertFalse(self.calls('brew'))
-        self.run_script(['--help'])
+        help_text = self.run_script(['--help']).stdout
+        self.assertIn('--auth-key KEY | --no-tailscale', help_text)
+
+    def test_explicit_tailscale_choice_before_side_effects(self):
+        for args in [[], ['--auth-key'], ['--auth-key='], ['--auth-key', '--no-tailscale'],
+                     ['--auth-key=test-only-key', '--no-tailscale'],
+                     ['--no-tailscale', '--auth-key', 'test-only-key']]:
+            with self.subTest(args=args):
+                result = self.run_script(['--git-user=Test <a@b>', *args], ok=False)
+                self.assertIn('--no-tailscale', result.stderr)
+                self.assertNotIn('test-only-key', result.stderr)
+        for flag in ['-ts_authkey=test-only-key', '-migrate']:
+            result = self.run_script(['--git-user=Test <a@b>', '--no-tailscale', flag], ok=False)
+            self.assertIn('unknown flag', result.stderr)
+            self.assertNotIn('test-only-key', result.stderr)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_bootstrap_auth_key(self):
+        self.mac()
+        for args in [['--auth-key', 'test-only-key'], ['--auth-key=test-only-key']]:
+            with self.subTest(args=args):
+                result = self.run_script(['--git-user=Test <a@b>', *args, '05-tailscale'])
+                self.assertNotIn('test-only-key', result.stdout + result.stderr)
+                self.assertTrue((self.home / 'joined').is_file())
+                (self.home / 'joined').unlink()
+                (self.bin / 'tailscale').unlink()
 
     def test_unsupported_platforms_fail_before_side_effects(self):
         for os_name, arch in [('Linux', 'aarch64'), ('Darwin', 'x86_64'), ('FreeBSD', 'x86_64')]:
             self.env.update(MOCK_OS=os_name, MOCK_ARCH=arch)
-            self.run_script(['--git-user=Test User <test@example.com>'], ok=False)
+            self.run_script(['--git-user=Test User <test@example.com>', '--no-tailscale'], ok=False)
             self.run_script(stage='20-tmux.sh', ok=False)
             self.assertEqual(list(self.home.iterdir()), [])
             self.assertFalse(self.calls('git'))
@@ -246,12 +272,12 @@ class PlatformTests(unittest.TestCase):
         # This hermetic test expects no native Homebrew installed on the test host.
         if Path('/opt/homebrew/bin/brew').exists():
             self.skipTest('native brew would be found by absolute PATH initialization')
-        out = self.run_script(['--git-user=Test User <a@b>'], ok=False)
+        out = self.run_script(['--git-user=Test User <a@b>', '--no-tailscale'], ok=False)
         self.assertIn('https://brew.sh', out.stderr)
         self.assertFalse(self.calls('git'))
         (self.bin / 'brew').symlink_to(self.bin / 'dispatch')
         self.env['MOCK_NO_CLT'] = '1'
-        out = self.run_script(['--git-user=Test User <a@b>'], ok=False)
+        out = self.run_script(['--git-user=Test User <a@b>', '--no-tailscale'], ok=False)
         self.assertIn('xcode-select --install', out.stderr)
         self.assertFalse(self.calls('git'))
 
@@ -269,7 +295,7 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual([d.name for d in self.home.glob('[a-z]') if d.is_dir()], ['s'])
 
     def test_backup_only_home_paths(self):
-        personal = ['README', 'LICENSE', '.config/ghostty/config.ghostty']
+        personal = ['README', 'LICENSE', '.config/ghostty/config.ghostty', '.zshrc']
         for path in [*personal, '.zshenv']:
             f = self.home / path
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -375,8 +401,7 @@ class PlatformTests(unittest.TestCase):
 
     def test_mac_tailscale_fresh_service_auth_and_failure(self):
         self.mac()
-        self.env['TS_AUTHKEY'] = 'test-only-key'
-        result = self.run_script(stage='05-tailscale.sh')
+        result = self.run_script(['--auth-key', 'test-only-key'], stage='05-tailscale.sh')
         self.assertIn(['brew', 'install', 'tailscale'], self.calls('brew'))
         self.assertIn(['brew', 'services', 'start', 'tailscale'], self.calls('brew'))
         self.assertIn(['tailscale', 'up', '--auth-key=test-only-key'], self.calls('tailscale'))
@@ -386,12 +411,21 @@ class PlatformTests(unittest.TestCase):
         (self.home / 'joined').unlink()
         (self.bin / 'tailscale').unlink()
         self.env['MOCK_SERVICE_FAIL'] = '1'
-        result = self.run_script(stage='05-tailscale.sh', ok=False)
+        result = self.run_script(['--auth-key=test-only-key'], stage='05-tailscale.sh', ok=False)
         self.assertIn('could not start Tailscale', result.stderr)
         self.assertFalse(self.calls('tailscaled'))
 
-    def test_linux_tailscale_fresh_apt_no_key(self):
-        self.run_script(stage='05-tailscale.sh')
+    def test_standalone_tailscale_requires_choice(self):
+        for args in [[], ['--auth-key'], ['--auth-key='], ['--auth-key', '--no-tailscale']]:
+            result = self.run_script(args, stage='05-tailscale.sh', ok=False)
+            self.assertIn('--no-tailscale', result.stderr)
+        self.run_script(['--no-tailscale'], stage='05-tailscale.sh')
+        self.assertEqual(self.calls(), [])
+
+    def test_linux_tailscale_apt_already_joined(self):
+        (self.home / 'joined').touch()
+        self.run_script(['--auth-key=test-only-key'], stage='05-tailscale.sh')
+        self.assertNotIn(['tailscale', 'up', '--auth-key=test-only-key'], self.calls('tailscale'))
         self.assertIn(['apt-get', 'install', '-y', '-qq', '--no-install-recommends', 'tailscale'], self.calls('apt-get'))
         self.assertIn('pkgs.tailscale.com/stable/', str(self.calls('curl')))
         self.assertFalse(self.calls('brew'))
@@ -444,7 +478,8 @@ class PlatformTests(unittest.TestCase):
         (self.home / 'bin').mkdir()
         (self.home / 'bin/indirect').symlink_to('../.local/nvim/v0.12.5/bin/nvim')
         (self.home / 'bin/nvim').symlink_to('indirect')
-        self.run_script(['--git-user=Test User <test@example.com>', '--no-tailscale', '-migrate', '05-tailscale'])
+        result = self.run_script(['--git-user=Test User <test@example.com>', '--no-tailscale', '05-tailscale'])
+        self.assertNotIn('found a previous setup', result.stderr)
         self.assertTrue((self.home / 'bin/nvim').is_symlink())
         self.assertTrue(self.calls('readlink'))
         self.assertFalse((self.home / '.dotfiles-backup').exists())

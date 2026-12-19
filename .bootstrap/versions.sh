@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Version pins. Bump here, then re-run the matching stage:
-#   ~/.bootstrap/bootstrap.sh --git-user="Name <you@example.com>" 50-neovim
+#   ~/.bootstrap/bootstrap.sh --git-user="Name <you@example.com>" --no-tailscale 50-neovim
 
 NVIM_VERSION=v0.12.5           # https://github.com/neovim/neovim/releases
 GO_BOOTSTRAP_VERSION=go1.27.1  # https://go.dev/dl ; only used to build tip

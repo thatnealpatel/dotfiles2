@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# 05-tailscale: install via apt on Linux or Homebrew on macOS; join if a key
-# was given (bootstrap.sh -ts_authkey KEY, or $TS_AUTHKEY).
+# 05-tailscale: join with --auth-key KEY, or skip with --no-tailscale.
 #
 # On a real host tailscaled runs under systemd as usual. In a container with
 # no init and no TUN device it falls back to userspace networking as the
@@ -8,12 +7,20 @@
 # hosts. That mode is for tests; use an ephemeral key so the node removes
 # itself.
 set -euo pipefail
-# The orchestrator exports this flag; standalone callers may also pass it or
-# set BOOTSTRAP_NO_TAILSCALE=1. Skip before sourcing helpers or probing commands.
-if [ "${BOOTSTRAP_NO_TAILSCALE:-0}" = 1 ] || [ "${1:-}" = --no-tailscale ]; then
-  printf '%s\n' 'Tailscale disabled (--no-tailscale)' >&2
-  exit 0
+
+# Reject missing keys before installing packages or starting the service.
+if [ $# -eq 0 ] && [ "${BOOTSTRAP_NO_TAILSCALE:-0}" = 1 ]; then exit 0; fi
+case "$#:${1:-}" in
+  1:--no-tailscale) exit 0 ;;
+  2:--auth-key) auth_key=$2 ;;
+  1:--auth-key=*) auth_key=${1#*=} ;;
+  *) auth_key= ;;
+esac
+if [[ -z $auth_key || $auth_key == -* || $auth_key == *[[:space:]]* ]]; then
+  echo 'provide --auth-key KEY or pass --no-tailscale explicitly' >&2
+  exit 2
 fi
+
 . "$(dirname "$0")/../lib.sh"
 . "$(dirname "$0")/../versions.sh"
 log "stage 05-tailscale"
@@ -34,12 +41,8 @@ if [ "$BOOTSTRAP_OS" = darwin ]; then
     sleep 1
   done
   [ "$ready" = 1 ] || die "Tailscale service not ready; inspect sudo /opt/homebrew/bin/brew services info tailscale and approve macOS network access, then rerun"
-  if [ -z "${TS_AUTHKEY:-}" ]; then
-    log "no TS_AUTHKEY; service started but not joined. later: sudo /opt/homebrew/bin/tailscale up"
-  else
-    as_root tailscale up --auth-key="$TS_AUTHKEY"
-    log "tailscale: $(tailscale ip -4)"
-  fi
+  as_root tailscale up --auth-key="$auth_key"
+  log "tailscale: $(tailscale ip -4)"
   exit 0
 fi
 
@@ -60,14 +63,9 @@ if tailscale status >/dev/null 2>&1; then
   exit 0
 fi
 
-if [ -z "${TS_AUTHKEY:-}" ]; then
-  log "no TS_AUTHKEY; installed but not joined. later: sudo tailscale up"
-  exit 0
-fi
-
 if [ -d /run/systemd/system ]; then
   as_root systemctl enable --now tailscaled >/dev/null
-  as_root tailscale up --auth-key="$TS_AUTHKEY"
+  as_root tailscale up --auth-key="$auth_key"
   log "tailscale: $(tailscale ip -4)"
 else
   warn "no systemd; tailscaled in userspace mode, SOCKS5 on localhost:1055"
@@ -79,7 +77,7 @@ else
       --socks5-server=localhost:1055 >"$state/tailscaled.log" 2>&1 &
     for _ in $(seq 50); do [ -S "$sock" ] && break; sleep 0.2; done
   fi
-  tailscale --socket="$sock" up --auth-key="$TS_AUTHKEY"
+  tailscale --socket="$sock" up --auth-key="$auth_key"
   log "tailscale: $(tailscale --socket="$sock" ip -4)"
   # make the plain `tailscale` command and curl find it in interactive shells
   local_zsh="$HOME/.config/zsh/local.zsh"

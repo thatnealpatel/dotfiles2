@@ -1,8 +1,8 @@
 # aliases.zsh: aliases and small functions.
 
-# d2sync [stage...]: fast-forward $HOME to origin/main, then re-run
-# the named bootstrap stages, if any. Edits happen in a normal clone, never
-# here; a tracked file changed in $HOME makes the pull refuse, on purpose.
+# d2sync: fast-forward $HOME to origin/main. To re-run stages, pass
+# bootstrap flags and stage names, e.g. d2sync --no-tailscale 30-go.
+# Edits happen in a normal clone, never here.
 d2sync() {
   # Upgrade full home checkouts even when no stages were requested.
   bash "$HOME/.bootstrap/checkout.sh" || return
